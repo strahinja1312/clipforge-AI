@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClipForge AI — YouTube u TikTok</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--card:#151c31;--muted:#a8b1c7;--accent:#8b5cf6;--line:#2a3550}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#20204a 0,#0b1020 48%);color:#f7f7fb;font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:900px;margin:0 auto;padding:48px 20px 80px}.tag{display:inline-block;border:1px solid #51417e;color:#d8caff;border-radius:99px;padding:5px 12px;font-size:13px}
+h1{font-size:clamp(34px,7vw,56px);line-height:1.05;letter-spacing:-1.8px;margin:18px 0}p{color:var(--muted)}.lead{font-size:18px;max-width:650px}
+.card{background:rgba(21,28,49,.92);border:1px solid var(--line);border-radius:22px;padding:24px;margin-top:28px;box-shadow:0 18px 70px #0003}
+label{display:block;font-weight:650;margin-bottom:9px}input{width:100%;padding:16px;border-radius:12px;border:1px solid #3a4665;background:#0d1427;color:#fff;font-size:16px}
+button{background:linear-gradient(120deg,#8b5cf6,#ec4899);border:0;color:white;font-weight:750;padding:15px 20px;border-radius:12px;font-size:16px;cursor:pointer;margin-top:14px;width:100%}button:disabled{opacity:.6;cursor:wait}
+.small{font-size:13px}.progress{height:8px;background:#29334c;border-radius:99px;overflow:hidden;margin:16px 0}.bar{height:100%;width:0;background:linear-gradient(90deg,#8b5cf6,#ec4899);transition:width .4s}
+.status{font-weight:650}.clips{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:18px}.clip{border:1px solid var(--line);background:#0e1528;border-radius:14px;padding:16px}.clip strong{display:block}.clip a{display:inline-block;margin-top:12px;color:#d7c7ff;font-weight:700}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:22px}.step{border:1px solid var(--line);padding:16px;border-radius:15px;background:#ffffff06}.step b{display:block;margin-bottom:5px}
+.notice{border-left:3px solid #f59e0b;padding:10px 14px;background:#f59e0b0c;color:#e9d8b4;font-size:13px;margin-top:18px}
+#error{color:#fca5a5;white-space:pre-wrap}.hidden{display:none}
+</style>
+</head>
+<body><main>
+<span class="tag">AI VIDEO WORKFLOW · MVP</span>
+<h1>Od YouTube lajva do <span style="color:#c4b5fd">TikTok klipova.</span></h1>
+<p class="lead">Nalepi link završenog lajva. ClipForge analizira glasnoću i reakcije, bira potencijalno zanimljive trenutke i izvozi vertikalne MP4 klipove.</p>
+<div class="card">
+<label for="url">YouTube link</label>
+<input id="url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url">
+<button id="start">Pronađi najbolje trenutke</button>
+<div id="progressArea" class="hidden">
+<div class="progress"><div id="bar" class="bar"></div></div>
+<div id="status" class="status">Pripremam…</div>
+<p id="message" class="small"></p>
+</div>
+<div id="error"></div>
+<div id="results" class="hidden"><h2>Tvoji klipovi</h2><p id="note" class="small"></p><div id="clips" class="clips"></div></div>
+<div class="notice">Koristi samo snimke koje imaš pravo da obrađuješ. Obrada zavisi od toga da li je video javno dostupan i od pravila YouTube-a. Ovaj MVP radi na tvom računaru i ne zaobilazi privatnost, prijavu ili druge kontrole pristupa.</div>
+</div>
+<div class="steps">
+<div class="step"><b>01 · Analiza</b><span class="small">Detekcija glasnijih reakcija i izraza u govoru.</span></div>
+<div class="step"><b>02 · Sečenje</b><span class="small">Automatski odabir vremenskih isečaka.</span></div>
+<div class="step"><b>03 · 9:16 format</b><span class="small">Vertikalni video sa titlovima kada je transkripcija dostupna.</span></div>
+<div class="step"><b>04 · Izvoz</b><span class="small">Preuzimanje MP4 klipova.</span></div>
+</div>
+<p class="small" style="margin-top:26px">Besplatan lokalni MVP. Prvi put može da potraje, posebno kod dugih lajvova.</p>
+</main>
+<script>
+const startBtn=document.getElementById('start'), urlInput=document.getElementById('url');
+const progressArea=document.getElementById('progressArea'), bar=document.getElementById('bar');
+const statusEl=document.getElementById('status'), messageEl=document.getElementById('message');
+const errorEl=document.getElementById('error'), resultsEl=document.getElementById('results');
+let timer=null;
+function fmt(sec){const m=Math.floor(sec/60),s=Math.floor(sec%60);return `${m}:${String(s).padStart(2,'0')}`;}
+async function poll(id){
+  try{
+    const r=await fetch('/api/jobs/'+id); const j=await r.json();
+    bar.style.width=(j.progress||0)+'%'; statusEl.textContent=(j.status==='done'?'Gotovo':j.status==='error'?'Greška':j.status==='queued'?'U redu čekanja':'Obrada')+' · '+(j.progress||0)+'%';
+    messageEl.textContent=j.message||'';
+    if(j.status==='done'){
+      clearInterval(timer);startBtn.disabled=false;resultsEl.classList.remove('hidden');
+      document.getElementById('note').textContent=j.note||'';
+      const wrap=document.getElementById('clips');wrap.innerHTML='';
+      (j.clips||[]).forEach((c,i)=>{
+        const el=document.createElement('div');el.className='clip';
+        el.innerHTML=`<strong>Klip ${i+1}</strong><span class="small">${fmt(c.start)} – ${fmt(c.end)} · signal ${c.score}/100</span><br><a href="/outputs/${encodeURIComponent(c.filename)}">Preuzmi MP4 ↓</a>`;
+        wrap.appendChild(el);
+      });
+    }else if(j.status==='error'){
+      clearInterval(timer);startBtn.disabled=false;errorEl.textContent=j.message||'Došlo je do greške.';
+    }
+  }catch(e){messageEl.textContent='Veza je prekinuta; osveži stranicu i proveri server.';}
+}
+startBtn.addEventListener('click',async()=>{
+  errorEl.textContent='';resultsEl.classList.add('hidden');
+  const url=urlInput.value.trim();if(!url){errorEl.textContent='Prvo nalepi YouTube link.';return;}
+  startBtn.disabled=true;progressArea.classList.remove('hidden');bar.style.width='0%';
+  statusEl.textContent='Pokrećem…';messageEl.textContent='Ostavi ovu stranicu otvorenu dok obrada traje.';
+  try{
+    const r=await fetch('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+    const data=await r.json();if(!r.ok)throw new Error(data.error||'Ne mogu da pokrenem obradu.');
+    await poll(data.id);timer=setInterval(()=>poll(data.id),2500);
+  }catch(e){startBtn.disabled=false;errorEl.textContent=e.message;}
+});
+</script></body></html>
